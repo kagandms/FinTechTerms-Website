@@ -53,7 +53,7 @@ const vercelAutomationBypassSecret = optionalEnv('VERCEL_AUTOMATION_BYPASS_SECRE
 
 const loadConfig = {
     concurrency: readPositiveIntegerEnv('LOAD_TEST_CONCURRENCY', 4),
-    iterations: readPositiveIntegerEnv('LOAD_TEST_ITERATIONS', 12),
+    iterations: readPositiveIntegerEnv('LOAD_TEST_ITERATIONS', 24),
     p95BudgetMs: readPositiveIntegerEnv('LOAD_TEST_P95_MS', 1_500),
     p99BudgetMs: readPositiveIntegerEnv('LOAD_TEST_P99_MS', 2_500),
     maxErrorRate: readNonNegativeNumberEnv('LOAD_TEST_MAX_ERROR_RATE', 0),
