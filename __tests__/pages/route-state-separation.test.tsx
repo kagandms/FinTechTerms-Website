@@ -3,6 +3,9 @@ import { render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import FavoritesClient from '@/app/favorites/FavoritesClient';
 import SearchClient from '@/app/search/SearchClient';
+import {
+    type SearchCatalogResult,
+} from '@/lib/search-state';
 
 const mockUseLanguage = jest.fn();
 const mockUseSRS = jest.fn();
@@ -10,6 +13,7 @@ const mockUseAuth = jest.fn();
 const mockUseSearchParams = jest.fn();
 const mockPush = jest.fn();
 const mockReplace = jest.fn();
+const originalFetch = globalThis.fetch;
 
 jest.mock('@/contexts/LanguageContext', () => ({
     useLanguage: () => mockUseLanguage(),
@@ -92,6 +96,21 @@ const baseProgress = {
     updated_at: new Date().toISOString(),
 } as const;
 
+const createSearchResult = (terms: readonly unknown[]): SearchCatalogResult => ({
+    data: terms as SearchCatalogResult['data'],
+    page: 1,
+    pageSize: 24,
+    totalCount: terms.length,
+});
+
+const installPendingFetch = (): void => {
+    Object.defineProperty(globalThis, 'fetch', {
+        configurable: true,
+        writable: true,
+        value: jest.fn(() => new Promise<Response>(() => undefined)),
+    });
+};
+
 const createSrsState = (overrides: Partial<ReturnType<typeof mockUseSRS>> = {}) => ({
     terms: [baseTerm],
     userProgress: baseProgress,
@@ -146,6 +165,8 @@ describe('Route state separation', () => {
             'search.emptyTitle': 'Термины недоступны',
             'search.emptyDescription': 'Сейчас нет терминов для отображения.',
             'search.retry': 'Повторить',
+            'search.previousPage': 'Назад',
+            'search.nextPage': 'Вперед',
             'search.results': 'результатов найдено',
             'search.noResultsTitle': 'Ничего не найдено',
             'search.noResultsDescription': 'Измените запрос или снимите активные фильтры, чтобы расширить выборку.',
@@ -204,16 +225,21 @@ describe('Route state separation', () => {
         mockUseSRS.mockReturnValue(createSrsState());
     });
 
-    it('keeps Search in loading state instead of rendering an empty fallback', () => {
-        mockUseSRS.mockReturnValue(createSrsState({
-            terms: [],
-            isLoading: true,
-            termsStatus: 'loading',
-        }));
+    afterEach(() => {
+        if (originalFetch === undefined) {
+            Reflect.deleteProperty(globalThis, 'fetch');
+            return;
+        }
 
-        render(<SearchClient />);
+        globalThis.fetch = originalFetch;
+    });
 
-        expect(screen.getByText('Загружаем словарь')).toBeInTheDocument();
+    it('keeps Search in loading state instead of rendering an empty fallback', async () => {
+        installPendingFetch();
+
+        render(<SearchClient initialRequestKey="stale-request" />);
+
+        expect(await screen.findByText('Загружаем словарь')).toBeInTheDocument();
         expect(screen.queryByText('Термины недоступны')).not.toBeInTheDocument();
         expect(screen.queryByText('search.noResults')).not.toBeInTheDocument();
     });
@@ -255,15 +281,17 @@ describe('Route state separation', () => {
     });
 
     it('renders cached search terms while background sync is still loading', () => {
-        mockUseSRS.mockReturnValue(createSrsState({
-            terms: [baseTerm],
-            termsStatus: 'loading',
-        }));
+        installPendingFetch();
 
-        render(<SearchClient />);
+        render(
+            <SearchClient
+                initialResult={createSearchResult([baseTerm])}
+                initialRequestKey="stale-request"
+            />
+        );
 
         expect(screen.getByTestId('smart-card')).toBeInTheDocument();
-        expect(screen.queryByText('Загружаем словарь')).not.toBeInTheDocument();
+        expect(screen.queryByText('Подготавливаем термины для поиска. Пожалуйста, подождите.')).not.toBeInTheDocument();
     });
 
     it('shows the quiz SRS error fallback instead of zero-state messaging when progress fails', () => {

@@ -5,19 +5,19 @@ import SearchClient from '@/app/search/SearchClient';
 import enTranslations from '@/locales/en.json';
 import trTranslations from '@/locales/tr.json';
 import ruTranslations from '@/locales/ru.json';
+import {
+    buildSearchRequestKey,
+    parseSearchFilterState,
+    parseSearchPaginationState,
+} from '@/lib/search-state';
 
 const mockUseLanguage = jest.fn();
-const mockUseSRS = jest.fn();
 const mockUseSearchParams = jest.fn();
 const mockPush = jest.fn();
 const mockReplace = jest.fn();
 
 jest.mock('@/contexts/LanguageContext', () => ({
     useLanguage: () => mockUseLanguage(),
-}));
-
-jest.mock('@/contexts/SRSContext', () => ({
-    useSRS: () => mockUseSRS(),
 }));
 
 jest.mock('next/navigation', () => ({
@@ -40,6 +40,14 @@ const translationBundles = {
     ru: ruTranslations,
 } as const;
 
+const createInitialRequestKey = (language: keyof typeof translationBundles): string => (
+    buildSearchRequestKey(
+        parseSearchFilterState(new URLSearchParams()),
+        parseSearchPaginationState(new URLSearchParams()),
+        language
+    )
+);
+
 const resolveTranslation = (bundle: unknown, key: string): string => {
     return key
         .split('.')
@@ -57,12 +65,6 @@ describe('Search UI translations', () => {
         mockPush.mockReset();
         mockReplace.mockReset();
         mockUseSearchParams.mockReturnValue(new URLSearchParams());
-        mockUseSRS.mockReturnValue({
-            terms: [],
-            isLoading: false,
-            termsStatus: 'ready',
-            refreshData: jest.fn(),
-        });
     });
 
     it.each([
@@ -79,7 +81,7 @@ describe('Search UI translations', () => {
                 t: (key: string) => resolveTranslation(bundle, key),
             });
 
-            render(<SearchClient />);
+            render(<SearchClient initialRequestKey={createInitialRequestKey(language)} />);
 
             expect(screen.getByRole('heading', { name: title })).toBeInTheDocument();
             expect(screen.getByLabelText(placeholder)).toBeInTheDocument();

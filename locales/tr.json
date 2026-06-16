@@ -65,6 +65,8 @@
         "emptyTitle": "Terim bulunamadı",
         "emptyDescription": "Şu anda gösterilecek bir terim yok.",
         "retry": "Tekrar Dene",
+        "previousPage": "Önceki",
+        "nextPage": "Sonraki",
         "categories": "Kategoriler",
         "allTerms": "Tüm Terimler",
         "allMarkets": "Tüm Piyasalar",

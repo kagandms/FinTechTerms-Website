@@ -1,4 +1,4 @@
-import { Category, Language, RegionalMarket, Term } from '@/types';
+import type { Category, Language, RegionalMarket, Term } from '@/types';
 import { normalizeSearchText } from '@/lib/search-normalization';
 
 export type SearchSortOrder = 'alpha-asc' | 'alpha-desc';
@@ -11,10 +11,26 @@ export interface SearchFilterState {
     hasActiveSearch: boolean;
 }
 
+export interface SearchPaginationState {
+    page: number;
+    pageSize: number;
+}
+
+export interface SearchCatalogResult {
+    data: Term[];
+    page: number;
+    pageSize: number;
+    totalCount: number;
+}
+
 const VALID_CATEGORIES = new Set<Category>(['Fintech', 'Finance', 'Technology']);
 const VALID_MARKETS = new Set<RegionalMarket>(['MOEX', 'BIST', 'GLOBAL']);
+const VALID_LANGUAGES = new Set<Language>(['tr', 'en', 'ru']);
 const VALID_SORT_ORDERS = new Set<SearchSortOrder>(['alpha-asc', 'alpha-desc']);
 
+export const DEFAULT_SEARCH_PAGE = 1;
+export const DEFAULT_SEARCH_PAGE_SIZE = 24;
+export const MAX_SEARCH_PAGE_SIZE = 100;
 export const DEFAULT_SEARCH_SORT_ORDER: SearchSortOrder = 'alpha-asc';
 
 export const defaultSearchFilterState: SearchFilterState = {
@@ -25,7 +41,12 @@ export const defaultSearchFilterState: SearchFilterState = {
     hasActiveSearch: false,
 };
 
-type SearchParamsReader = {
+export const defaultSearchPaginationState: SearchPaginationState = {
+    page: DEFAULT_SEARCH_PAGE,
+    pageSize: DEFAULT_SEARCH_PAGE_SIZE,
+};
+
+export type SearchParamsReader = {
     get: (name: string) => string | null;
 };
 
@@ -45,6 +66,29 @@ const parseSortOrder = (value: string | null): SearchSortOrder => (
     VALID_SORT_ORDERS.has(value as SearchSortOrder)
         ? value as SearchSortOrder
         : DEFAULT_SEARCH_SORT_ORDER
+);
+
+const parseBoundedInteger = (
+    value: string | null,
+    fallback: number,
+    options: { min: number; max: number }
+): number => {
+    if (!value) {
+        return fallback;
+    }
+
+    const parsedValue = Number.parseInt(value, 10);
+    if (!Number.isFinite(parsedValue)) {
+        return fallback;
+    }
+
+    return Math.min(options.max, Math.max(options.min, parsedValue));
+};
+
+export const normalizeSearchLanguage = (language: string | null | undefined): Language => (
+    VALID_LANGUAGES.has(language as Language)
+        ? language as Language
+        : 'ru'
 );
 
 export const parseSearchFilterState = (searchParams: SearchParamsReader): SearchFilterState => {
@@ -67,10 +111,21 @@ export const parseSearchFilterState = (searchParams: SearchParamsReader): Search
     };
 };
 
+export const parseSearchPaginationState = (searchParams: SearchParamsReader): SearchPaginationState => ({
+    page: parseBoundedInteger(searchParams.get('page'), DEFAULT_SEARCH_PAGE, {
+        min: DEFAULT_SEARCH_PAGE,
+        max: Number.MAX_SAFE_INTEGER,
+    }),
+    pageSize: parseBoundedInteger(searchParams.get('pageSize'), DEFAULT_SEARCH_PAGE_SIZE, {
+        min: 1,
+        max: MAX_SEARCH_PAGE_SIZE,
+    }),
+});
+
 export const applySearchParams = (
     searchParams: URLSearchParams,
     filterState: Pick<SearchFilterState, 'query' | 'selectedCategory' | 'selectedMarket' | 'sortOrder'>
-) => {
+): URLSearchParams => {
     const normalizedQuery = filterState.query.trim();
 
     if (normalizedQuery) {
@@ -99,6 +154,42 @@ export const applySearchParams = (
 
     return searchParams;
 };
+
+export const applySearchPaginationParams = (
+    searchParams: URLSearchParams,
+    paginationState: SearchPaginationState
+): URLSearchParams => {
+    if (paginationState.page > DEFAULT_SEARCH_PAGE) {
+        searchParams.set('page', String(paginationState.page));
+    } else {
+        searchParams.delete('page');
+    }
+
+    if (paginationState.pageSize !== DEFAULT_SEARCH_PAGE_SIZE) {
+        searchParams.set('pageSize', String(paginationState.pageSize));
+    } else {
+        searchParams.delete('pageSize');
+    }
+
+    return searchParams;
+};
+
+export const buildSearchParams = (
+    filterState: Pick<SearchFilterState, 'query' | 'selectedCategory' | 'selectedMarket' | 'sortOrder'>,
+    paginationState: SearchPaginationState,
+    language: Language
+): URLSearchParams => {
+    const searchParams = applySearchParams(new URLSearchParams(), filterState);
+    applySearchPaginationParams(searchParams, paginationState);
+    searchParams.set('lang', language);
+    return searchParams;
+};
+
+export const buildSearchRequestKey = (
+    filterState: Pick<SearchFilterState, 'query' | 'selectedCategory' | 'selectedMarket' | 'sortOrder'>,
+    paginationState: SearchPaginationState,
+    language: Language
+): string => buildSearchParams(filterState, paginationState, language).toString();
 
 export const filterTermsForSearch = (
     terms: Term[],

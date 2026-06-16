@@ -3,7 +3,6 @@ import { render } from '@testing-library/react';
 
 const mockCreateOptionalClient = jest.fn();
 const mockSafeGetSupabaseUser = jest.fn();
-const mockGetLearningStats = jest.fn();
 const profilePageClientSpy = jest.fn();
 
 jest.mock('@/utils/supabase/server', () => ({
@@ -11,11 +10,8 @@ jest.mock('@/utils/supabase/server', () => ({
 }));
 
 jest.mock('@/lib/auth/session', () => ({
+    AUTH_REQUIRED_MESSAGE: 'Authentication required',
     safeGetSupabaseUser: (...args: unknown[]) => mockSafeGetSupabaseUser(...args),
-}));
-
-jest.mock('@/app/actions/getLearningStats', () => ({
-    getLearningStats: () => mockGetLearningStats(),
 }));
 
 jest.mock('@/app/profile/ProfilePageClient', () => ({
@@ -29,103 +25,26 @@ jest.mock('@/app/profile/ProfilePageClient', () => ({
 describe('profile page server loader', () => {
     beforeEach(() => {
         jest.clearAllMocks();
-        mockGetLearningStats.mockResolvedValue({
-            ok: true,
-            data: {
-                heatmap: [],
-                currentStreak: 0,
-                lastStudyDate: null,
-                badges: [],
-                activeDays: 0,
-                totalActivity: 0,
-                todayActivity: 0,
-                totalReviews: 0,
-                correctReviews: 0,
-                accuracy: 0,
-                avgResponseTimeMs: null,
-                recentAttempts: [],
-            },
-        });
     });
 
-    it('does not treat auth metadata birth dates as persisted profile completion data', async () => {
-        const maybeSingle = jest.fn().mockResolvedValue({
-            data: {
-                full_name: null,
-                birth_date: null,
-            },
-            error: null,
-        });
-        const select = jest.fn(() => ({
-            eq: jest.fn(() => ({
-                maybeSingle,
-            })),
-        }));
-        const from = jest.fn(() => ({ select }));
-
-        mockCreateOptionalClient.mockResolvedValue({ from });
-        mockSafeGetSupabaseUser.mockResolvedValue({
-            user: {
-                id: 'user-1',
-                email: 'alex@example.com',
-                user_metadata: {
-                    name: 'Alex Stone',
-                    birth_date: '2000-01-01',
-                },
-            },
-        });
-
+    it('renders the profile shell without blocking on Supabase auth', async () => {
         const ProfilePage = (await import('@/app/(app)/profile/page')).default;
-        const view = await ProfilePage();
+
+        const view = ProfilePage();
         render(view);
 
+        expect(mockCreateOptionalClient).not.toHaveBeenCalled();
+        expect(mockSafeGetSupabaseUser).not.toHaveBeenCalled();
         expect(profilePageClientSpy).toHaveBeenCalledWith(expect.objectContaining({
-            initialProfileData: expect.objectContaining({
-                name: 'Alex',
-                surname: 'Stone',
-                birthDate: '',
-            }),
-            profileWarningCode: 'PROFILE_DATA_PARTIAL',
-        }));
-    });
-
-    it('prefers the persisted profile full_name over stale auth metadata for form defaults', async () => {
-        const maybeSingle = jest.fn().mockResolvedValue({
-            data: {
-                full_name: 'Meryem Kaya',
-                birth_date: '2000-01-01',
-            },
-            error: null,
-        });
-        const select = jest.fn(() => ({
-            eq: jest.fn(() => ({
-                maybeSingle,
-            })),
-        }));
-        const from = jest.fn(() => ({ select }));
-
-        mockCreateOptionalClient.mockResolvedValue({ from });
-        mockSafeGetSupabaseUser.mockResolvedValue({
-            user: {
-                id: 'user-1',
-                email: 'meryem@example.com',
-                user_metadata: {
-                    name: 'Old Metadata Name',
-                },
-            },
-        });
-
-        const ProfilePage = (await import('@/app/(app)/profile/page')).default;
-        const view = await ProfilePage();
-        render(view);
-
-        expect(profilePageClientSpy).toHaveBeenCalledWith(expect.objectContaining({
-            initialProfileData: expect.objectContaining({
-                name: 'Meryem',
-                surname: 'Kaya',
-                birthDate: '2000-01-01',
-            }),
+            initialProfileData: null,
             profileWarningCode: null,
+            learningStats: expect.objectContaining({
+                ok: false,
+                error: expect.objectContaining({
+                    code: 'UNAUTHORIZED',
+                    status: 401,
+                }),
+            }),
         }));
     });
 });

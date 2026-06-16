@@ -2,19 +2,20 @@ import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import SearchClient from '@/app/search/SearchClient';
+import {
+    buildSearchRequestKey,
+    parseSearchFilterState,
+    parseSearchPaginationState,
+    type SearchCatalogResult,
+} from '@/lib/search-state';
 
 const mockUseLanguage = jest.fn();
-const mockUseSRS = jest.fn();
 const mockUseSearchParams = jest.fn();
 const mockPush = jest.fn();
 const mockReplace = jest.fn();
 
 jest.mock('@/contexts/LanguageContext', () => ({
     useLanguage: () => mockUseLanguage(),
-}));
-
-jest.mock('@/contexts/SRSContext', () => ({
-    useSRS: () => mockUseSRS(),
 }));
 
 jest.mock('next/navigation', () => ({
@@ -50,6 +51,21 @@ const baseTerm = {
     times_correct: 1,
 } as const;
 
+const createInitialRequestKey = (searchParams: URLSearchParams): string => (
+    buildSearchRequestKey(
+        parseSearchFilterState(searchParams),
+        parseSearchPaginationState(searchParams),
+        'en'
+    )
+);
+
+const createSearchResult = (terms: readonly unknown[]): SearchCatalogResult => ({
+    data: terms as SearchCatalogResult['data'],
+    page: 1,
+    pageSize: 24,
+    totalCount: terms.length,
+});
+
 describe('Search URL state', () => {
     beforeEach(() => {
         mockPush.mockReset();
@@ -69,6 +85,8 @@ describe('Search URL state', () => {
                 'search.emptyTitle': 'Empty',
                 'search.emptyDescription': 'Empty description',
                 'search.retry': 'Retry',
+                'search.previousPage': 'Previous',
+                'search.nextPage': 'Next',
                 'search.results': 'results found',
                 'search.filteredMarketTitle': 'No terms found for the selected market',
                 'search.filteredMarketDescription': 'Market filter description',
@@ -93,41 +111,31 @@ describe('Search URL state', () => {
                 'categories.Technology': 'Technology',
             }[key] ?? key),
         });
-        mockUseSRS.mockReturnValue({
-            terms: [
-                {
-                    ...baseTerm,
-                    id: 'term-1',
-                    term_en: 'MOEX Bond',
-                    term_ru: 'Облигация MOEX',
-                    term_tr: 'MOEX Tahvili',
-                    category: 'Finance',
-                    definition_en: 'MOEX bond definition',
-                    definition_ru: 'Определение облигации MOEX',
-                    definition_tr: 'MOEX tahvili tanimi',
-                    regional_market: 'MOEX',
-                },
-                {
-                    ...baseTerm,
-                    id: 'term-2',
-                    term_en: 'BIST Equity',
-                    term_ru: 'Акция BIST',
-                    term_tr: 'BIST Hissesi',
-                    category: 'Finance',
-                    definition_en: 'BIST equity definition',
-                    definition_ru: 'Определение акции BIST',
-                    definition_tr: 'BIST hissesi tanimi',
-                    regional_market: 'BIST',
-                },
-            ],
-            isLoading: false,
-            termsStatus: 'ready',
-            refreshData: jest.fn(),
-        });
     });
 
     it('reads filters from the URL and writes updates back to the router', () => {
-        render(<SearchClient />);
+        const searchParams = new URLSearchParams('q=moex&market=MOEX&sort=alpha-desc');
+        const initialResult = createSearchResult([
+            {
+                ...baseTerm,
+                id: 'term-1',
+                term_en: 'MOEX Bond',
+                term_ru: 'Облигация MOEX',
+                term_tr: 'MOEX Tahvili',
+                category: 'Finance',
+                definition_en: 'MOEX bond definition',
+                definition_ru: 'Определение облигации MOEX',
+                definition_tr: 'MOEX tahvili tanimi',
+                regional_market: 'MOEX',
+            },
+        ]);
+
+        render(
+            <SearchClient
+                initialResult={initialResult}
+                initialRequestKey={createInitialRequestKey(searchParams)}
+            />
+        );
 
         expect(screen.getByDisplayValue('moex')).toBeInTheDocument();
         expect(screen.getAllByTestId('smart-card')).toHaveLength(1);

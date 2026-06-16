@@ -65,6 +65,8 @@
         "emptyTitle": "No terms available",
         "emptyDescription": "There are no terms to display right now.",
         "retry": "Try Again",
+        "previousPage": "Previous",
+        "nextPage": "Next",
         "categories": "Categories",
         "allTerms": "All Terms",
         "allMarkets": "All Markets",

@@ -2,19 +2,19 @@ import React from 'react';
 import { render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import SearchClient from '@/app/search/SearchClient';
+import {
+    buildSearchRequestKey,
+    parseSearchFilterState,
+    parseSearchPaginationState,
+} from '@/lib/search-state';
 
 const mockUseLanguage = jest.fn();
-const mockUseSRS = jest.fn();
 const mockUseSearchParams = jest.fn();
 const mockPush = jest.fn();
 const mockReplace = jest.fn();
 
 jest.mock('@/contexts/LanguageContext', () => ({
     useLanguage: () => mockUseLanguage(),
-}));
-
-jest.mock('@/contexts/SRSContext', () => ({
-    useSRS: () => mockUseSRS(),
 }));
 
 jest.mock('@/components/SmartCard', () => ({
@@ -30,6 +30,14 @@ jest.mock('next/navigation', () => ({
     }),
     useSearchParams: () => mockUseSearchParams(),
 }));
+
+const createInitialRequestKey = (searchParams: URLSearchParams): string => (
+    buildSearchRequestKey(
+        parseSearchFilterState(searchParams),
+        parseSearchPaginationState(searchParams),
+        'ru'
+    )
+);
 
 describe('Search market empty state', () => {
     beforeEach(() => {
@@ -66,6 +74,8 @@ describe('Search market empty state', () => {
             'search.emptyTitle': 'Термины недоступны',
             'search.emptyDescription': 'Сейчас нет терминов для отображения.',
             'search.retry': 'Повторить',
+            'search.previousPage': 'Назад',
+            'search.nextPage': 'Вперед',
         };
 
         mockUseLanguage.mockReturnValue({
@@ -73,16 +83,16 @@ describe('Search market empty state', () => {
             t: (key: string) => translationMap[key] ?? key,
         });
 
-        mockUseSRS.mockReturnValue({
-            terms: [],
-            isLoading: false,
-            termsStatus: 'ready',
-            refreshData: jest.fn(),
-        });
     });
 
     it('shows the Russian market-specific empty state when a market filter returns no results', () => {
-        render(<SearchClient />);
+        const searchParams = new URLSearchParams('market=MOEX');
+
+        render(
+            <SearchClient
+                initialRequestKey={createInitialRequestKey(searchParams)}
+            />
+        );
 
         expect(screen.getByText('Термины не найдены для выбранного рынка')).toBeInTheDocument();
         expect(screen.getByText('Выбранный рыночный фильтр не вернул терминов. Попробуйте другой рынок или сбросьте фильтр.')).toBeInTheDocument();

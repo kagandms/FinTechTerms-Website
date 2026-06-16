@@ -65,6 +65,8 @@
         "emptyTitle": "Термины недоступны",
         "emptyDescription": "Сейчас нет терминов для отображения.",
         "retry": "Повторить",
+        "previousPage": "Назад",
+        "nextPage": "Вперед",
         "categories": "Категории",
         "allTerms": "Все термины",
         "allMarkets": "Все рынки",

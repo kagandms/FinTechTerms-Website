@@ -1,30 +1,91 @@
 'use client';
 
-import React, { useCallback, useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useLanguage } from '@/contexts/LanguageContext';
-import { useSRS } from '@/contexts/SRSContext';
 import SearchBar from '@/components/SearchBar';
 import SmartCard from '@/components/SmartCard';
 import DataStateCard from '@/components/DataStateCard';
-import { RegionalMarket } from '@/types';
+import type { RegionalMarket } from '@/types';
 import { Search as SearchIcon, Loader2, RefreshCw } from 'lucide-react';
 import {
+    DEFAULT_SEARCH_PAGE,
+    applySearchPaginationParams,
     applySearchParams,
-    defaultSearchFilterState,
-    filterTermsForSearch,
+    buildSearchParams,
+    buildSearchRequestKey,
+    defaultSearchPaginationState,
     parseSearchFilterState,
-    sortTermsForSearch,
+    parseSearchPaginationState,
+    type SearchCatalogResult,
     type SearchFilterState,
 } from '@/lib/search-state';
 
 interface SearchPageProps {
-    nonce?: string;
+    initialResult?: SearchCatalogResult;
+    initialRequestKey?: string;
 }
 
-export default function SearchPage({}: SearchPageProps) {
+interface SearchRouteResponse extends SearchCatalogResult {
+    requestKey: string;
+}
+
+type SearchResultState =
+    | { status: 'loading'; result: SearchCatalogResult; message: null }
+    | { status: 'ready'; result: SearchCatalogResult; message: null }
+    | { status: 'error'; result: SearchCatalogResult; message: string };
+
+type RemoteSearchResultState =
+    | { loadKey: string; status: 'ready'; result: SearchCatalogResult; message: null }
+    | { loadKey: string; status: 'error'; result: SearchCatalogResult; message: string };
+
+const EMPTY_SEARCH_RESULT: SearchCatalogResult = {
+    data: [],
+    page: defaultSearchPaginationState.page,
+    pageSize: defaultSearchPaginationState.pageSize,
+    totalCount: 0,
+};
+
+const buildLoadKey = (requestKey: string, retryVersion: number): string => (
+    `${requestKey}|retry=${retryVersion}`
+);
+
+const buildHref = (pathname: string, searchParams: URLSearchParams): string => {
+    const nextQueryString = searchParams.toString();
+    return nextQueryString ? `${pathname}?${nextQueryString}` : pathname;
+};
+
+const fetchSearchResult = async (searchParams: URLSearchParams): Promise<SearchRouteResponse> => {
+    const response = await fetch(`/api/terms/search?${searchParams.toString()}`, {
+        method: 'GET',
+        credentials: 'same-origin',
+        cache: 'force-cache',
+    });
+
+    if (!response.ok) {
+        throw new Error('Search request failed.');
+    }
+
+    return await response.json() as SearchRouteResponse;
+};
+
+const getPaginationBounds = (result: SearchCatalogResult): {
+    end: number;
+    lastPage: number;
+    start: number;
+} => {
+    const lastPage = Math.max(1, Math.ceil(result.totalCount / result.pageSize));
+    const start = result.totalCount === 0 ? 0 : ((result.page - 1) * result.pageSize) + 1;
+    const end = Math.min(result.page * result.pageSize, result.totalCount);
+
+    return { end, lastPage, start };
+};
+
+export default function SearchPage({
+    initialResult = EMPTY_SEARCH_RESULT,
+    initialRequestKey = '',
+}: SearchPageProps): React.ReactElement {
     const { language, t } = useLanguage();
-    const { terms, termsStatus, refreshData } = useSRS();
     const router = useRouter();
     const pathname = usePathname();
     const searchParams = useSearchParams();
@@ -32,14 +93,80 @@ export default function SearchPage({}: SearchPageProps) {
         () => parseSearchFilterState(searchParams),
         [searchParams]
     );
-    const visibleResults = useMemo(
-        () => (filterState.hasActiveSearch ? filterTermsForSearch(terms, filterState) : terms),
-        [filterState, terms]
+    const paginationState = useMemo(
+        () => parseSearchPaginationState(searchParams),
+        [searchParams]
     );
+    const apiSearchParams = useMemo(
+        () => buildSearchParams(filterState, paginationState, language),
+        [filterState, language, paginationState]
+    );
+    const requestKey = useMemo(
+        () => buildSearchRequestKey(filterState, paginationState, language),
+        [filterState, language, paginationState]
+    );
+    const [retryVersion, setRetryVersion] = useState(0);
+    const activeLoadKey = useMemo(
+        () => buildLoadKey(requestKey, retryVersion),
+        [requestKey, retryVersion]
+    );
+    const [remoteResultState, setRemoteResultState] = useState<RemoteSearchResultState>({
+        loadKey: buildLoadKey(initialRequestKey, 0),
+        status: 'ready',
+        result: initialResult,
+        message: null,
+    });
+    const resultState = useMemo<SearchResultState>(() => {
+        if (requestKey === initialRequestKey) {
+            return {
+                status: 'ready',
+                result: initialResult,
+                message: null,
+            };
+        }
 
-    const sortedTerms = useMemo(() => {
-        return sortTermsForSearch(visibleResults, language, filterState.sortOrder);
-    }, [visibleResults, language, filterState.sortOrder]);
+        if (remoteResultState.loadKey === activeLoadKey) {
+            return remoteResultState;
+        }
+
+        return {
+            status: 'loading',
+            result: remoteResultState.result,
+            message: null,
+        };
+    }, [activeLoadKey, initialRequestKey, initialResult, remoteResultState, requestKey]);
+
+    useEffect(() => {
+        if (requestKey === initialRequestKey) {
+            return undefined;
+        }
+
+        let isActive = true;
+
+        fetchSearchResult(apiSearchParams)
+            .then((result) => {
+                if (!isActive) return;
+                setRemoteResultState({
+                    loadKey: activeLoadKey,
+                    status: 'ready',
+                    result,
+                    message: null,
+                });
+            })
+            .catch((error: unknown) => {
+                if (!isActive) return;
+                setRemoteResultState((currentState) => ({
+                    loadKey: activeLoadKey,
+                    status: 'error',
+                    result: currentState.result,
+                    message: error instanceof Error ? error.message : 'Search request failed.',
+                }));
+            });
+
+        return () => {
+            isActive = false;
+        };
+    }, [activeLoadKey, apiSearchParams, initialRequestKey, requestKey]);
 
     const navigateWithState = useCallback((
         updates: Partial<Pick<SearchFilterState, 'query' | 'selectedCategory' | 'selectedMarket' | 'sortOrder'>>,
@@ -47,17 +174,18 @@ export default function SearchPage({}: SearchPageProps) {
     ) => {
         const nextSearchParams = new URLSearchParams(searchParams.toString());
         const nextState = {
-            ...defaultSearchFilterState,
             ...filterState,
             ...updates,
         };
 
         applySearchParams(nextSearchParams, nextState);
+        applySearchPaginationParams(nextSearchParams, {
+            ...paginationState,
+            page: DEFAULT_SEARCH_PAGE,
+        });
 
-        const nextQueryString = nextSearchParams.toString();
-        const nextHref = nextQueryString ? `${pathname}?${nextQueryString}` : pathname;
-        const currentQueryString = searchParams.toString();
-        const currentHref = currentQueryString ? `${pathname}?${currentQueryString}` : pathname;
+        const nextHref = buildHref(pathname, nextSearchParams);
+        const currentHref = buildHref(pathname, new URLSearchParams(searchParams.toString()));
 
         if (nextHref === currentHref) {
             return;
@@ -69,7 +197,17 @@ export default function SearchPage({}: SearchPageProps) {
         }
 
         router.replace(nextHref, { scroll: false });
-    }, [filterState, pathname, router, searchParams]);
+    }, [filterState, paginationState, pathname, router, searchParams]);
+
+    const navigateToPage = useCallback((page: number) => {
+        const nextSearchParams = new URLSearchParams(searchParams.toString());
+        applySearchParams(nextSearchParams, filterState);
+        applySearchPaginationParams(nextSearchParams, {
+            ...paginationState,
+            page,
+        });
+        router.push(buildHref(pathname, nextSearchParams), { scroll: false });
+    }, [filterState, paginationState, pathname, router, searchParams]);
 
     const handleQueryChange = useCallback((query: string) => {
         navigateWithState({ query }, 'replace');
@@ -95,19 +233,23 @@ export default function SearchPage({}: SearchPageProps) {
         navigateWithState({ sortOrder }, 'push');
     }, [navigateWithState]);
 
-    const hasBlockingError = termsStatus === 'error' || (termsStatus === 'degraded' && terms.length === 0);
-    const shouldShowDegradedNotice = !hasBlockingError && termsStatus === 'degraded';
-    const showNoResults = filterState.hasActiveSearch && sortedTerms.length === 0;
-    const showCatalogEmptyState = !filterState.hasActiveSearch && visibleResults.length === 0;
+    const currentResult = resultState.result;
+    const currentTerms = currentResult.data;
+    const paginationBounds = getPaginationBounds(currentResult);
+    const hasBlockingError = resultState.status === 'error' && currentTerms.length === 0;
+    const shouldShowDegradedNotice = resultState.status === 'error' && currentTerms.length > 0;
+    const showNoResults = filterState.hasActiveSearch && currentResult.totalCount === 0;
+    const showCatalogEmptyState = !filterState.hasActiveSearch && currentResult.totalCount === 0;
     const showMarketEmptyState = showNoResults && filterState.selectedMarket !== null;
     const activeMarketLabel = filterState.selectedMarket
         ? t(`search.markets.${filterState.selectedMarket as RegionalMarket}`)
         : null;
-    const isRouteLoading = termsStatus === 'loading' && terms.length === 0;
+    const isRouteLoading = resultState.status === 'loading' && currentTerms.length === 0;
+    const canGoBackward = currentResult.page > DEFAULT_SEARCH_PAGE;
+    const canGoForward = currentResult.page < paginationBounds.lastPage;
 
     return (
         <div className="page-content px-4 py-6">
-            {/* Header */}
             <header className="mb-6">
                 <h1 className="text-2xl font-bold text-gray-900 dark:text-white mb-1">
                     {t('search.title')}
@@ -130,7 +272,7 @@ export default function SearchPage({}: SearchPageProps) {
                     description={t('search.errorDescription')}
                     action={(
                         <button
-                            onClick={refreshData}
+                            onClick={() => setRetryVersion((version) => version + 1)}
                             className="inline-flex items-center gap-2 rounded-xl bg-primary-500 px-5 py-3 font-semibold text-white transition-colors hover:bg-primary-600"
                         >
                             <RefreshCw className="w-4 h-4" />
@@ -140,7 +282,6 @@ export default function SearchPage({}: SearchPageProps) {
                 />
             ) : (
                 <>
-                    {/* Search Bar */}
                     <div className="mb-6">
                         <SearchBar
                             filterState={filterState}
@@ -160,7 +301,7 @@ export default function SearchPage({}: SearchPageProps) {
                                 description={t('search.degradedDescription')}
                                 action={(
                                     <button
-                                        onClick={refreshData}
+                                        onClick={() => setRetryVersion((version) => version + 1)}
                                         className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-5 py-3 font-semibold text-white transition-colors hover:bg-amber-600"
                                     >
                                         <RefreshCw className="w-4 h-4" />
@@ -174,8 +315,21 @@ export default function SearchPage({}: SearchPageProps) {
                     {!showCatalogEmptyState ? (
                         <div className="mb-4 flex flex-wrap items-center gap-3 text-sm text-gray-500 dark:text-gray-300">
                             <p>
-                                <span className="font-semibold text-primary-500 dark:text-primary-300">{sortedTerms.length}</span> {t('search.results')}
+                                <span className="font-semibold text-primary-500 dark:text-primary-300">
+                                    {currentResult.totalCount}
+                                </span> {t('search.results')}
                             </p>
+                            {currentResult.totalCount > 0 ? (
+                                <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                                    {paginationBounds.start}-{paginationBounds.end}
+                                </span>
+                            ) : null}
+                            {resultState.status === 'loading' ? (
+                                <span className="inline-flex items-center gap-1 text-xs font-medium text-primary-500 dark:text-primary-300">
+                                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                    {t('search.loadingTitle')}
+                                </span>
+                            ) : null}
                             {activeMarketLabel ? (
                                 <span className="inline-flex items-center rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-200">
                                     {activeMarketLabel}
@@ -184,12 +338,36 @@ export default function SearchPage({}: SearchPageProps) {
                         </div>
                     ) : null}
 
-                    {sortedTerms.length > 0 ? (
-                        <div className="space-y-4">
-                            {sortedTerms.map((term) => (
-                                <SmartCard key={term.id} term={term} />
-                            ))}
-                        </div>
+                    {currentTerms.length > 0 ? (
+                        <>
+                            <div className="space-y-4">
+                                {currentTerms.map((term) => (
+                                    <SmartCard key={term.id} term={term} />
+                                ))}
+                            </div>
+
+                            <div className="mt-6 flex items-center justify-between gap-3">
+                                <button
+                                    type="button"
+                                    disabled={!canGoBackward}
+                                    onClick={() => navigateToPage(currentResult.page - 1)}
+                                    className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 transition-colors enabled:hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:text-slate-200 dark:enabled:hover:bg-slate-800"
+                                >
+                                    {t('search.previousPage')}
+                                </button>
+                                <span className="text-sm font-medium text-slate-500 dark:text-slate-300">
+                                    {currentResult.page} / {paginationBounds.lastPage}
+                                </span>
+                                <button
+                                    type="button"
+                                    disabled={!canGoForward}
+                                    onClick={() => navigateToPage(currentResult.page + 1)}
+                                    className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 transition-colors enabled:hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:text-slate-200 dark:enabled:hover:bg-slate-800"
+                                >
+                                    {t('search.nextPage')}
+                                </button>
+                            </div>
+                        </>
                     ) : showNoResults ? (
                         <div className="flex flex-col items-center justify-center py-16 text-center">
                             <div className="p-4 bg-gray-100 dark:bg-gray-800 rounded-full mb-4">

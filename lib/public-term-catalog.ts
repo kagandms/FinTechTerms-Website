@@ -6,18 +6,19 @@ import { createTimeoutFetch } from '@/lib/api-response';
 import { filterAcademicTerms } from '@/lib/academicQuarantine';
 import { getPublicEnv, hasConfiguredPublicSupabaseEnv } from '@/lib/public-env';
 import { normalizeSearchText } from '@/lib/search-normalization';
-import type { Category, RegionalMarket, Term } from '@/types';
+import type { Category, Language, RegionalMarket, Term } from '@/types';
 
-interface SearchCatalogOptions {
+export interface SearchCatalogOptions {
     readonly query?: string;
     readonly category?: Category | null;
     readonly market?: RegionalMarket | null;
     readonly sortOrder?: 'alpha-asc' | 'alpha-desc';
+    readonly language?: Language;
     readonly page?: number;
     readonly pageSize?: number;
 }
 
-interface SearchCatalogResult {
+export interface SearchCatalogResult {
     readonly data: Term[];
     readonly page: number;
     readonly pageSize: number;
@@ -54,11 +55,26 @@ const matchesQuery = (term: Term, query: string): boolean => {
     return haystack.includes(normalizedQuery);
 };
 
+const getTermByLanguage = (term: Term, language: Language): string => {
+    const localizedTerms: Record<Language, string> = {
+        tr: term.term_tr,
+        en: term.term_en,
+        ru: term.term_ru,
+    };
+
+    return localizedTerms[language];
+};
+
 const sortTerms = (
     terms: readonly Term[],
-    sortOrder: 'alpha-asc' | 'alpha-desc'
+    sortOrder: 'alpha-asc' | 'alpha-desc',
+    language: Language = 'ru'
 ): Term[] => {
-    const sortedTerms = [...terms].sort((left, right) => left.term_ru.localeCompare(right.term_ru, 'ru'));
+    const sortedTerms = [...terms].sort((left, right) => (
+        getTermByLanguage(left, language)
+            .toLowerCase()
+            .localeCompare(getTermByLanguage(right, language).toLowerCase(), language)
+    ));
 
     if (sortOrder === 'alpha-desc') {
         sortedTerms.reverse();
@@ -155,6 +171,7 @@ export const searchPublicTerms = async (
         page = 1,
         pageSize = 24,
         sortOrder = 'alpha-asc',
+        language = 'ru',
     } = options;
 
     const filteredTerms = normalizedCatalog.filter((term) => {
@@ -175,7 +192,7 @@ export const searchPublicTerms = async (
     const to = from + safePageSize;
 
     return {
-        data: sortTerms(filteredTerms, sortOrder).slice(from, to),
+        data: sortTerms(filteredTerms, sortOrder, language).slice(from, to),
         page: safePage,
         pageSize: safePageSize,
         totalCount: filteredTerms.length,
