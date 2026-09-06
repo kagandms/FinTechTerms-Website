@@ -123,6 +123,14 @@ const getLocalizedSection = (value: Term['expanded_definition'], locale: Languag
     value[locale] || value.en || value.ru || value.tr
 );
 
+const getTermHeading = (term: Term, locale: Language): string => {
+    if (term.slug === 'issuer' && locale === 'tr') {
+        return 'Issuer nedir?';
+    }
+
+    return getLocalizedTermLabel(term, locale);
+};
+
 const buildSourceCitation = (source: SourceRef, locale: Language) => ({
     '@type': 'CreativeWork',
     name: getLocalizedText(source.title, locale),
@@ -245,6 +253,7 @@ export default async function SeoTermPage({
         getPrimaryTopic(term),
     ]);
     const termLabel = getLocalizedTermLabel(term, locale);
+    const termHeading = getTermHeading(term, locale);
     const definition = getLocalizedTermDefinition(term, locale);
     const canonicalPath = buildLocalePath(locale, `/glossary/${term.slug}`);
     const faqItems = shouldRenderTermFaqSchema(term) ? buildTermFaqItems(term, locale) : [];
@@ -287,7 +296,7 @@ export default async function SeoTermPage({
                         {term.primary_market}
                     </span>
                 </div>
-                <h1 className="mt-4 text-2xl font-black leading-tight tracking-tight text-slate-950 sm:text-5xl">{termLabel}</h1>
+                <h1 className="mt-4 text-2xl font-black leading-tight tracking-tight text-slate-950 sm:text-5xl">{termHeading}</h1>
                 <p className="mt-3 max-w-3xl text-base leading-7 text-slate-600 sm:text-lg sm:leading-8">{definition}</p>
             </section>
 

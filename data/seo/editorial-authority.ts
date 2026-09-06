@@ -709,12 +709,12 @@ export const editorialAuthorityOverrides: Record<EditorialAuthorityPilotSlug, Ed
             text(
                 'Issuer meaning in card payments, approval, and authentication',
                 'Issuer: значение в card payments, approval и authentication',
-                'Issuer nedir: kart ödemeleri, onay ve authentication'
+                'Issuer nedir? Kartı veren banka, onay ve ret'
             ),
             text(
                 'Learn issuer meaning with cardholder-side decisioning, authorization approval, decline causes, 3DS role, and issuer vs acquirer distinction.',
                 'Разберите issuer через cardholder-side decisioning, authorization approval, decline causes, 3DS role и отличие issuer vs acquirer.',
-                'Issuer kavramını kart hamili taraflı karar, authorization onayı, ret nedenleri, 3DS rolü ve issuer-acquirer farkıyla öğrenin.'
+                'Issuer, kartı veren banka veya kurumdur. Ödeme onayı, ret nedenleri, 3D Secure ve issuer-acquirer farkını öğrenin.'
             )
         ),
     },
