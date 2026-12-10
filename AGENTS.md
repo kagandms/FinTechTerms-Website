@@ -58,6 +58,9 @@ NEXT_PUBLIC_SITE_URL=https://fintechterms.com npm run build   # değişken olmad
 ### Kota ve döngü korumaları
 - Tek otonom koşuda en fazla **2 küçük alt görev**; kapsam dışı fikirleri yapma, PR açıklamasında öner.
 - **3-Hata Devre Kesicisi:** Aynı build/test/doğrulama hatası üst üste 3 denemede çözülmezse dur; mevcut durumu aktif `agent/*` dalına (yoksa `wip/<gorev>`) commit + push et, hatayı ve denenen 3 yaklaşımı kullanıcıya (PR açıklaması veya son mesaj) raporlayıp oturumu bitir.
+- **Kota / Limit Acil Devir ve Detaylı Commit (5 saatlik / 5 günlük / haftalık limitler):**
+  - Ajanlar uygulamanın kalan abonelik kotasını kendi kendine okuyamaz; ani kesintide bağlam kaybını önlemek için her küçük alt görev sonrası açıklayıcı commit gövdesiyle (`Tamamlanan`, `Kalan tam adım (dosya/satır)`, `Denenip başarısız olanlar`, `Son doğrulama çıktısı`) commit atılıp anında `git push` yapılır.
+  - Kullanıcı *"kota/limit azaldı, devir yap"* dediğinde veya sistem hız/bağlam limiti uyarısı verdiğinde yeni işe başlama; derhal dur, yarım kalan işi bozmadan `wip(<konu>): ...` ve yukarıdaki 4 başlığı içeren detaylı commit gövdesiyle aktif `agent/*` dalına commit + `git push` at ve aynı özeti açık Draft PR açıklamasına/yorumuna yazarak diğer uygulamadan kesintisiz devralınmasını sağla.
 
 ### Gizli veri ve silme
 - `.env*`, API anahtarı, token, şifre, müşteri/kişisel veri asla commit edilmez, loglanmaz.
