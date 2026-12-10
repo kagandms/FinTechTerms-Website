@@ -41,7 +41,7 @@ const ContextTagValueSchema = z.union([
 ]);
 
 const ContextTagsSchema = z
-    .record(ContextTagValueSchema)
+    .record(z.string(), ContextTagValueSchema)
     .catch({})
     .transform((value) => value ?? {});
 
@@ -130,5 +130,5 @@ export const QuizAttemptSchema = z.object({
     session_token: z.string().min(32).optional(),
     anonymous_id: z.string().optional(),
     user_id: z.string().optional().nullable(),
-    metadata: z.record(z.unknown()).optional(),
+    metadata: z.record(z.string(), z.unknown()).optional(),
 });
