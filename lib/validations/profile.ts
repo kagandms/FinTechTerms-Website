@@ -42,7 +42,7 @@ export function createProfileSchema(language: Language) {
         if (data.currentPassword || data.newPassword || data.confirmPassword) {
             if (!data.currentPassword) {
                 ctx.addIssue({
-                    code: z.ZodIssueCode.custom,
+                    code: 'custom',
                     message: msg.currentPasswordRequired,
                     path: ["currentPassword"]
                 });
@@ -50,7 +50,7 @@ export function createProfileSchema(language: Language) {
 
             if (!data.newPassword) {
                 ctx.addIssue({
-                    code: z.ZodIssueCode.custom,
+                    code: 'custom',
                     message: msg.newPasswordRequired,
                     path: ["newPassword"]
                 });
@@ -60,7 +60,7 @@ export function createProfileSchema(language: Language) {
             const strongPasswordRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[\W_]).{8,}$/;
             if (!strongPasswordRegex.test(data.newPassword)) {
                 ctx.addIssue({
-                    code: z.ZodIssueCode.custom,
+                    code: 'custom',
                     message: msg.passwordStrength,
                     path: ["newPassword"]
                 });
@@ -68,7 +68,7 @@ export function createProfileSchema(language: Language) {
 
             if (data.newPassword !== data.confirmPassword) {
                 ctx.addIssue({
-                    code: z.ZodIssueCode.custom,
+                    code: 'custom',
                     message: msg.passwordsNotMatch,
                     path: ["confirmPassword"]
                 });
