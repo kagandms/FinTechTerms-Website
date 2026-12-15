@@ -279,4 +279,15 @@ describe('public SEO metadata and route assets', () => {
             normalizeLastModified(secondAboutEntry?.lastModified)
         );
     });
+
+    it('prerenders glossary Open Graph images for every locale and term at build time', async () => {
+        const routeModule = await import('@/app/(public)/[locale]/glossary/[slug]/opengraph-image');
+        const { listSeoTerms } = await import('@/lib/public-seo-catalog');
+        const terms = await listSeoTerms();
+        const params = await routeModule.generateStaticParams();
+
+        expect(routeModule.dynamicParams).toBe(false);
+        expect(params).toHaveLength(terms.length * 3);
+        expect(params).toContainEqual({ locale: 'en', slug: terms[0]?.slug });
+    });
 });
