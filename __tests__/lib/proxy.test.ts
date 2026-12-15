@@ -186,4 +186,21 @@ describe('proxy locale headers', () => {
         expect(response.status).toBe(200);
         expect(response.headers.get('location')).toBeNull();
     });
+
+    it('never calls supabase.auth.getUser for cookie-less crawler requests (CPU guard)', async () => {
+        const { NextRequest } = await import('next/server');
+        const { proxy } = await import('@/proxy');
+
+        for (const url of [
+            'https://fintechterms.app/',
+            'https://fintechterms.app/en/glossary/inflation',
+            'https://fintechterms.app/en/glossary/inflation/opengraph-image-1miyui',
+            'https://fintechterms.app/sitemap.xml',
+        ]) {
+            const response = await proxy(new NextRequest(url, { headers: { 'user-agent': 'Googlebot' } }));
+            expect(response.status).toBe(200);
+        }
+
+        expect(mockGetUser).not.toHaveBeenCalled();
+    });
 });

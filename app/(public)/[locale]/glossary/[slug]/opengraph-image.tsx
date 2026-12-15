@@ -3,8 +3,9 @@ import {
     getLocalizedTermDefinition,
     getLocalizedTermLabel,
     getSeoTermBySlug,
+    listSeoTerms,
 } from '@/lib/public-seo-catalog';
-import { isPublicLocale } from '@/lib/seo-routing';
+import { isPublicLocale, PUBLIC_LOCALES } from '@/lib/seo-routing';
 import type { Language, Term } from '@/types';
 
 export const runtime = 'nodejs';
@@ -13,6 +14,19 @@ export const size = {
     width: 1200,
     height: 630,
 };
+
+// Terms come from the static in-memory SEO catalog, so every image can be
+// rendered once at build time instead of on each crawler/social-preview request
+// (the dynamic route burned Vercel Active CPU). Matches the glossary page.
+export const dynamicParams = false;
+
+export async function generateStaticParams(): Promise<Array<{ locale: Language; slug: string }>> {
+    const terms = await listSeoTerms();
+
+    return PUBLIC_LOCALES.flatMap((locale) => (
+        terms.map((term) => ({ locale, slug: term.slug }))
+    ));
+}
 
 type OpenGraphImageProps = {
     params: Promise<{ locale: string; slug: string }>;
