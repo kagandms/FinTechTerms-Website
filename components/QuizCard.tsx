@@ -3,8 +3,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Term, Language } from '@/types';
 import { useTermTranslation } from '@/hooks/useTermTranslation';
-import { ContextTagList, MarketBadge } from '@/components/TermTaxonomy';
-import { getContextTagLabels } from '@/lib/termTaxonomy';
+import { MarketBadge } from '@/components/TermTaxonomy';
 import { speakText, isSpeechAvailable } from '@/utils/tts';
 import { getIntervalDescription } from '@/utils/srsLogic';
 import { useResponseTimer } from '@/hooks/useResponseTimer';
@@ -108,7 +107,6 @@ export default function QuizCard({ term, onAnswer, isPending = false }: QuizCard
 
     // All languages for display
     const allLanguages: Language[] = ['ru', 'en', 'tr'];
-    const taxonomyLabels = getContextTagLabels(term.context_tags);
     const pendingLabel = t('quiz.saving');
     const controlsDisabled = isPending || isAnswerLocked;
 
@@ -247,14 +245,6 @@ export default function QuizCard({ term, onAnswer, isPending = false }: QuizCard
                             ))}
                         </div>
 
-                        {taxonomyLabels.length > 0 ? (
-                            <div className="w-full mt-4">
-                                <p className="mb-2 text-xs font-semibold uppercase tracking-[0.18em] text-gray-400">
-                                    {t('taxonomy.context')}
-                                </p>
-                                <ContextTagList contextTags={term.context_tags} maxItems={4} />
-                            </div>
-                        ) : null}
                     </div>
 
                     {/* Next Review Info */}

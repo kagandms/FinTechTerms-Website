@@ -9,7 +9,7 @@ import { useToast } from '@/contexts/ToastContext';
 import { speakText, isSpeechAvailable } from '@/utils/tts';
 import { getMasteryLevel } from '@/utils/srsLogic';
 import Link from 'next/link';
-import { ContextTagList, MarketBadge } from '@/components/TermTaxonomy';
+import { MarketBadge } from '@/components/TermTaxonomy';
 import { formatTranslation } from '@/lib/i18n';
 import { logger } from '@/lib/logger';
 import { fetchTermExplainResponse, isRecoverableAiClientError } from '@/lib/ai/client';
@@ -431,11 +431,6 @@ export default function SmartCard({ term, showFullDetails = false }: SmartCardPr
                 <p className="text-sm text-gray-700 dark:text-gray-300 leading-relaxed">
                     {currentDefinition}
                 </p>
-                <ContextTagList
-                    contextTags={term.context_tags}
-                    maxItems={showFullDetails ? 8 : 4}
-                    className="mt-3"
-                />
             </div>
 
             {/* Expandable Section */}

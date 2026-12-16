@@ -129,8 +129,9 @@ describe('SmartCard Component', () => {
         expect(screen.getByText('Это тестовое определение.')).toBeInTheDocument();
         expect(screen.getByText('categories.Fintech')).toBeInTheDocument();
         expect(screen.getByText('MOEX')).toBeInTheDocument();
-        expect(screen.getByText('Economics')).toBeInTheDocument();
-        expect(screen.getByText('MIS')).toBeInTheDocument();
+        expect(screen.queryByText('Economics')).not.toBeInTheDocument();
+        expect(screen.queryByText('MIS')).not.toBeInTheDocument();
+        expect(screen.queryByText('SPbU')).not.toBeInTheDocument();
     });
 
     it('toggles example visibility when button is clicked', () => {
